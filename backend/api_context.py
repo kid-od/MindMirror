@@ -44,9 +44,21 @@ from error_utils import extract_model_error_code, format_model_error_message
 from service_checks import ensure_tcp_service
 from upload_progress import build_upload_progress_event
 try:
-    from upload_files import collect_upload_files, validate_upload_filename
+    from upload_files import (
+        UploadTooLargeError,
+        collect_upload_files,
+        resolve_max_upload_size_bytes,
+        save_upload_file,
+        validate_upload_filename,
+    )
 except ModuleNotFoundError:
-    from backend.upload_files import collect_upload_files, validate_upload_filename
+    from backend.upload_files import (
+        UploadTooLargeError,
+        collect_upload_files,
+        resolve_max_upload_size_bytes,
+        save_upload_file,
+        validate_upload_filename,
+    )
 from schemas import (
     AuthResponse,
     ChatRequest,
@@ -78,6 +90,7 @@ ESSAY_UPLOAD_DIR = DATA_DIR / "essays"
 BASE_URL = normalize_base_url(os.getenv("BASE_URL"))
 KNOWLEDGE_COLLECTION = os.getenv("MILVUS_KNOWLEDGE_COLLECTION") or os.getenv("MILVUS_COLLECTION", "embeddings_collection")
 ESSAY_COLLECTION = os.getenv("MILVUS_ESSAY_COLLECTION", "essay_chunks")
+MAX_UPLOAD_SIZE_BYTES = resolve_max_upload_size_bytes()
 
 
 def _create_milvus_manager(collection_name: str) -> MilvusManager:
@@ -176,13 +189,19 @@ def _format_file_size(num_bytes: int) -> str:
 
 
 async def _save_uploaded_file(file: UploadFile, filename: str, upload_dir: Path = UPLOAD_DIR) -> tuple[Path, int]:
-    """将 UploadFile 落盘，并返回保存路径和原始字节数。"""
-    os.makedirs(upload_dir, exist_ok=True)
-    file_path = upload_dir / filename
-    content = await file.read()
-    with open(file_path, "wb") as f:
-        f.write(content)
-    return file_path, len(content)
+    """分块保存 UploadFile，并在完整接收后原子替换目标文件。"""
+    try:
+        return await save_upload_file(
+            file,
+            filename,
+            upload_dir,
+            max_size_bytes=MAX_UPLOAD_SIZE_BYTES,
+        )
+    except UploadTooLargeError as exc:
+        raise HTTPException(
+            status_code=413,
+            detail=f"文件大小不能超过 {_format_file_size(exc.max_size_bytes)}",
+        ) from exc
 
 
 def _owner_upload_dir(owner_id: str) -> Path:

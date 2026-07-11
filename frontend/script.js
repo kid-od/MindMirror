@@ -127,7 +127,7 @@ const TRANSLATIONS = {
             viewInsights: '展开回看'
         },
         chat: {
-            recents: '最近对话',
+            recents: '最近回看',
             quickPrompts: '快速引导',
             new: '新建',
             emptySessions: '第一次对话之后，这里会显示你的历史会话。',
@@ -137,7 +137,7 @@ const TRANSLATIONS = {
             deleteFailed: '删除会话失败：{message}',
             title: '陪伴式回看',
             subtitle: '我们慢慢读你的文字，靠近那些反复出现的感受、关系和价值感。',
-            knowledgeActive: '知识库已启用',
+            knowledgeActive: '知识辅助已开启',
             welcomeTitle: '可以从一段很小的感受开始。',
             welcomeBody: '写下最近萦绕着你的片段、一个反复出现的习惯，或者一种还没有名字的情绪。',
             thinking: '我在慢慢读你的文字...',
@@ -149,7 +149,7 @@ const TRANSLATIONS = {
             noExcerpt: '暂无摘录内容。',
             processingFailed: '这次反思没有顺利完成，请稍后再试。',
             inputPlaceholder: '写下你的反思...',
-            disclaimer: 'AI 反思用于自我探索，不构成临床建议。',
+            disclaimer: '用于自我探索，不替代专业建议。',
             stop: '停止',
             unavailable: 'The Mindful Curator 暂时不可用：{message}',
             aborted: '（已终止回答）'
@@ -200,7 +200,10 @@ const TRANSLATIONS = {
             partialUploadFailed: '已有 {count} 个文件上传失败，继续处理剩余文件...',
             uploadComplete: '上传完成',
             uploadMissingResult: '上传流程未返回完成结果',
-            askAnalyzeEssay: '请陪我温柔地回看这篇反思《{title}》，像写一段短文一样帮我理解它。'
+            askAnalyzeEssay: '请陪我温柔地回看这篇反思《{title}》，像写一段短文一样帮我理解它。',
+            dismiss: '知道了',
+            cancel: '取消',
+            confirm: '确认'
         }
     },
     en: {
@@ -287,7 +290,7 @@ const TRANSLATIONS = {
             viewInsights: 'Reflect gently'
         },
         chat: {
-            recents: 'Recents',
+            recents: 'Recent Reflections',
             quickPrompts: 'Quick Prompts',
             new: 'New',
             emptySessions: 'Your past conversations will appear here after your first chat.',
@@ -297,7 +300,7 @@ const TRANSLATIONS = {
             deleteFailed: 'Failed to delete session: {message}',
             title: 'Guided Reflection',
             subtitle: 'A slower reading of your words, feelings, relationships, and values.',
-            knowledgeActive: 'Knowledge Base Active',
+            knowledgeActive: 'Knowledge Support On',
             welcomeTitle: 'You can begin with one small feeling.',
             welcomeBody: 'Share a recent fragment, a recurring habit, or an emotion that does not have a clear name yet.',
             thinking: 'I am reading your words slowly...',
@@ -309,7 +312,7 @@ const TRANSLATIONS = {
             noExcerpt: 'No excerpt available.',
             processingFailed: 'The curator could not complete this reflection.',
             inputPlaceholder: 'Share your reflections...',
-            disclaimer: 'AI reflections are for self-exploration, not clinical advice.',
+            disclaimer: 'For self-exploration, not a substitute for professional care.',
             stop: 'Stop',
             unavailable: 'The Mindful Curator is temporarily unavailable: {message}',
             aborted: '(Response stopped)'
@@ -360,7 +363,10 @@ const TRANSLATIONS = {
             partialUploadFailed: '{count} files failed, continuing with the rest...',
             uploadComplete: 'Upload complete',
             uploadMissingResult: 'The upload stream did not return a completion event',
-            askAnalyzeEssay: 'Please help me gently revisit the reflection "{title}" as a warm, essay-like response.'
+            askAnalyzeEssay: 'Please help me gently revisit the reflection "{title}" as a warm, essay-like response.',
+            dismiss: 'Dismiss',
+            cancel: 'Cancel',
+            confirm: 'Confirm'
         }
     }
 };
@@ -486,6 +492,8 @@ createApp({
             activeEssayId: '',
             activeEssayTitle: '',
             analysisMode: 'general',
+            sessionsPanelOpen: false,
+            contextPanelOpen: false,
             // 工作台数据
             sessions: [],
             insights: emptyInsights(),
@@ -519,7 +527,18 @@ createApp({
                 role: 'user',
                 admin_code: ''
             },
-            authLoading: false
+            authLoading: false,
+            notice: {
+                visible: false,
+                message: '',
+                tone: 'info'
+            },
+            noticeTimer: null,
+            confirmDialog: {
+                visible: false,
+                message: '',
+                resolver: null
+            }
         };
     },
     computed: {
@@ -544,8 +563,83 @@ createApp({
         currentSearchPlaceholder() {
             if (this.currentView === 'knowledge_base') return this.t('common.searchKnowledge');
             if (this.currentView === 'reflections') return this.t('common.searchEssays');
-            if (this.currentView === 'ai_explorer') return this.t('common.searchInsights');
+            if (this.currentView === 'ai_explorer') return this.t('common.searchReflections');
             return this.t('common.searchReflections');
+        },
+        showGlobalSearch() {
+            return ['knowledge_base', 'reflections', 'ai_explorer'].includes(this.currentView);
+        },
+        currentViewLabel() {
+            return this.t(`nav.${this.currentView}`);
+        },
+        archiveDateLabel() {
+            const date = new Date();
+            if (this.locale === 'zh') {
+                const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+                return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 · ${weekdays[date.getDay()]}`;
+            }
+            return new Intl.DateTimeFormat('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                weekday: 'long'
+            }).format(date);
+        },
+        activeSession() {
+            return this.sessions.find((session) => session.session_id === this.sessionId) || null;
+        },
+        currentReflectionTitle() {
+            if (this.activeEssayTitle) return this.activeEssayTitle;
+            if (this.activeSession) return this.sessionDisplayTitle(this.activeSession);
+            const firstUserMessage = this.messages.find((message) => message.isUser && message.text);
+            if (firstUserMessage) {
+                const title = String(firstUserMessage.text).trim().replace(/[。！？.!?].*$/, '');
+                return title.length > 18 ? `${title.slice(0, 18)}…` : title;
+            }
+            return this.locale === 'zh' ? '一段还没有名字的反思' : 'An untitled reflection';
+        },
+        currentReflectionExcerpt() {
+            if (/忙碌|busy/i.test(this.currentReflectionTitle)) {
+                return this.locale === 'zh'
+                    ? '忙碌不是问题，失去选择感才是。'
+                    : 'Busyness is not the problem; losing a sense of choice is.';
+            }
+            const firstUserMessage = this.messages.find((message) => message.isUser && message.text);
+            if (firstUserMessage) {
+                const excerpt = String(firstUserMessage.text).trim();
+                return excerpt.length > 72 ? `${excerpt.slice(0, 69)}…` : excerpt;
+            }
+            if (this.activeEssayTitle) {
+                return this.locale === 'zh'
+                    ? `从《${this.activeEssayTitle}》里，慢慢靠近正在反复出现的感受。`
+                    : `Gently revisit the feelings returning in “${this.activeEssayTitle}.”`;
+            }
+            return this.locale === 'zh'
+                ? '可以从一段很小的感受开始。'
+                : 'You can begin with one small feeling.';
+        },
+        emotionClues() {
+            const text = this.messages.map((message) => message.text || '').join(' ').toLowerCase();
+            const candidates = this.locale === 'zh'
+                ? [
+                    { label: '空', terms: ['空', '空白', '空虚'] },
+                    { label: '迟疑', terms: ['迟疑', '犹豫', '不确定'] },
+                    { label: '期待', terms: ['期待', '希望', '方向'] },
+                    { label: '疲惫', terms: ['疲惫', '累', '倦'] },
+                    { label: '关系', terms: ['关系', '靠近', '联系'] }
+                ]
+                : [
+                    { label: 'emptiness', terms: ['empty', 'emptiness', 'blank'] },
+                    { label: 'hesitation', terms: ['hesitate', 'uncertain', 'doubt'] },
+                    { label: 'hope', terms: ['hope', 'direction', 'expect'] },
+                    { label: 'fatigue', terms: ['tired', 'fatigue', 'weary'] },
+                    { label: 'connection', terms: ['relationship', 'connection', 'close'] }
+                ];
+            const defaults = this.locale === 'zh' ? ['空', '迟疑', '期待'] : ['emptiness', 'hesitation', 'hope'];
+            const detected = candidates
+                .filter((candidate) => candidate.terms.some((term) => text.includes(term)))
+                .map((candidate) => candidate.label);
+            return [...new Set([...detected, ...defaults])].slice(0, 3);
         },
         filteredEssays() {
             const query = this.globalSearch.trim().toLowerCase();
@@ -608,6 +702,14 @@ createApp({
             }
         }
     },
+    beforeUnmount() {
+        if (this.noticeTimer) {
+            clearTimeout(this.noticeTimer);
+        }
+        if (this.confirmDialog.resolver) {
+            this.confirmDialog.resolver(false);
+        }
+    },
     methods: {
         essayTitle,
         sessionLabel,
@@ -622,6 +724,57 @@ createApp({
                 (message, [key, replacement]) => message.replaceAll(`{${key}}`, replacement),
                 value
             );
+        },
+
+        showNotice(message, tone = 'info') {
+            if (!message) return;
+            if (this.noticeTimer) {
+                clearTimeout(this.noticeTimer);
+            }
+            this.notice = {
+                visible: true,
+                message: String(message),
+                tone
+            };
+            this.noticeTimer = setTimeout(() => {
+                this.dismissNotice();
+            }, 4500);
+        },
+
+        dismissNotice() {
+            if (this.noticeTimer) {
+                clearTimeout(this.noticeTimer);
+                this.noticeTimer = null;
+            }
+            this.notice.visible = false;
+        },
+
+        requestConfirmation(message) {
+            if (this.confirmDialog.resolver) {
+                this.confirmDialog.resolver(false);
+            }
+            return new Promise((resolve) => {
+                this.confirmDialog = {
+                    visible: true,
+                    message,
+                    resolver: resolve
+                };
+                this.$nextTick(() => {
+                    this.$refs.confirmCancel?.focus();
+                });
+            });
+        },
+
+        resolveConfirmation(confirmed) {
+            const resolver = this.confirmDialog.resolver;
+            this.confirmDialog = {
+                visible: false,
+                message: '',
+                resolver: null
+            };
+            if (resolver) {
+                resolver(Boolean(confirmed));
+            }
         },
 
         sessionDisplayTitle(session) {
@@ -914,7 +1067,7 @@ createApp({
             const username = this.authForm.username.trim();
             const password = this.authForm.password.trim();
             if (!username || !password) {
-                alert(this.t('common.usernamePasswordRequired'));
+                this.showNotice(this.t('common.usernamePasswordRequired'), 'warning');
                 return;
             }
 
@@ -945,6 +1098,8 @@ createApp({
                 this.authForm.password = '';
                 this.authForm.admin_code = '';
                 this.currentView = 'dashboard';
+                this.sessionsPanelOpen = false;
+                this.contextPanelOpen = false;
                 this.globalSearch = '';
                 this.messages = [];
                 this.sessionId = `session_${Date.now()}`;
@@ -952,7 +1107,7 @@ createApp({
                 await this.loadInitialWorkspaceData();
                 this.resetWorkspaceScroll();
             } catch (error) {
-                alert(error.message);
+                this.showNotice(error.message, 'error');
             } finally {
                 this.authLoading = false;
             }
@@ -961,6 +1116,10 @@ createApp({
         handleLogout() {
             if (this.abortController) {
                 this.abortController.abort();
+            }
+            this.dismissNotice();
+            if (this.confirmDialog.visible) {
+                this.resolveConfirmation(false);
             }
             this.revokeDocumentCoverUrls();
             this.token = '';
@@ -979,6 +1138,8 @@ createApp({
             this.selectedEssayFiles = [];
             this.globalSearch = '';
             this.currentView = 'dashboard';
+            this.sessionsPanelOpen = false;
+            this.contextPanelOpen = false;
             this.sessionId = `session_${Date.now()}`;
             this.userInput = '';
             this.clearEssaySession();
@@ -995,10 +1156,18 @@ createApp({
             if (!this.isAuthenticated) return;
             const nextView = this.normalizeViewName(view);
             if (nextView === 'knowledge_base' && !this.isAdmin) {
+                this.globalSearch = '';
                 this.currentView = 'dashboard';
+                this.sessionsPanelOpen = false;
+                this.contextPanelOpen = false;
                 return;
             }
+            if (nextView !== this.currentView) {
+                this.globalSearch = '';
+            }
             this.currentView = nextView;
+            this.sessionsPanelOpen = false;
+            this.contextPanelOpen = false;
             if (nextView === 'knowledge_base') this.loadDocuments({ silentForbidden: true });
             if (nextView === 'reflections') this.loadEssays({ silent: true });
             if (nextView === 'ai_explorer') this.loadSessions({ silent: true });
@@ -1025,6 +1194,16 @@ createApp({
                 if (activePane && typeof activePane.scrollTo === 'function') {
                     activePane.scrollTo(scrollOptions);
                 }
+
+                const activeNavItem = document.querySelector('.psyche-nav-item.active');
+                if (activeNavItem && typeof activeNavItem.scrollIntoView === 'function') {
+                    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    activeNavItem.scrollIntoView({
+                        behavior: reducedMotion ? 'auto' : 'smooth',
+                        block: 'nearest',
+                        inline: 'center'
+                    });
+                }
             });
         },
 
@@ -1038,7 +1217,11 @@ createApp({
 
         applyChatSuggestion(prompt) {
             this.currentView = 'ai_explorer';
+            this.globalSearch = '';
+            this.sessionsPanelOpen = false;
+            this.contextPanelOpen = false;
             this.userInput = prompt;
+            this.resetWorkspaceScroll();
             this.focusComposer();
             this.$nextTick(() => {
                 if (this.$refs.textarea) {
@@ -1049,14 +1232,25 @@ createApp({
 
         openEssayInChat(essay) {
             this.currentView = 'ai_explorer';
+            this.globalSearch = '';
+            this.sessionsPanelOpen = false;
+            this.contextPanelOpen = false;
             this.bindEssaySession(essay, { startNewSession: true });
             this.userInput = this.t('common.askAnalyzeEssay', { title: this.essayDisplayTitle(essay) });
+            this.resetWorkspaceScroll();
             this.focusComposer();
             this.$nextTick(() => {
                 if (this.$refs.textarea) {
                     this.autoResize({ target: this.$refs.textarea });
                 }
             });
+        },
+
+        applyEmotionClue(clue) {
+            this.userInput = this.locale === 'zh'
+                ? `我想继续看看“${clue}”这个感受，它可能在提醒我什么？`
+                : `I want to stay with “${clue}” for a moment. What might it be pointing to?`;
+            this.focusComposer();
         },
 
         async openTimelineItem(item) {
@@ -1109,7 +1303,7 @@ createApp({
 
         async handleSend() {
             if (!this.isAuthenticated) {
-                alert(this.t('common.loginRequired'));
+                this.showNotice(this.t('common.loginRequired'), 'warning');
                 return;
             }
 
@@ -1226,8 +1420,29 @@ createApp({
             this.messages = [];
             this.sessionId = `session_${Date.now()}`;
             this.userInput = '';
+            this.sessionsPanelOpen = false;
+            this.contextPanelOpen = false;
             this.clearEssaySession();
             this.focusComposer();
+        },
+
+        toggleSessionsPanel() {
+            this.sessionsPanelOpen = !this.sessionsPanelOpen;
+            if (this.sessionsPanelOpen) {
+                this.loadSessions({ silent: true });
+            }
+        },
+
+        closeSessionsPanel() {
+            this.sessionsPanelOpen = false;
+        },
+
+        toggleContextPanel() {
+            this.contextPanelOpen = !this.contextPanelOpen;
+        },
+
+        closeContextPanel() {
+            this.contextPanelOpen = false;
         },
 
         async loadSessions({ silent = false } = {}) {
@@ -1242,7 +1457,7 @@ createApp({
                 this.sessions = data.sessions || [];
             } catch (error) {
                 if (!silent) {
-                    alert(this.t('common.loadSessionsFailed', { message: error.message }));
+                    this.showNotice(this.t('common.loadSessionsFailed', { message: error.message }), 'error');
                 }
             }
         },
@@ -1258,7 +1473,7 @@ createApp({
                 this.insights = await response.json();
             } catch (error) {
                 if (!silent) {
-                    alert(error.message);
+                    this.showNotice(error.message, 'error');
                 }
             } finally {
                 this.insightsLoading = false;
@@ -1277,7 +1492,7 @@ createApp({
                 this.timelineGroups = payload.groups || [];
             } catch (error) {
                 if (!silent) {
-                    alert(error.message);
+                    this.showNotice(error.message, 'error');
                 }
             } finally {
                 this.timelineLoading = false;
@@ -1287,6 +1502,8 @@ createApp({
         async loadSession(sessionId) {
             this.sessionId = sessionId;
             this.currentView = 'ai_explorer';
+            this.sessionsPanelOpen = false;
+            this.contextPanelOpen = false;
 
             try {
                 const response = await this.authFetch(`/sessions/${encodeURIComponent(sessionId)}`);
@@ -1306,7 +1523,7 @@ createApp({
                 this.analysisMode = data.analysis_mode || ((this.activeEssayId || this.activeEssayTitle) ? 'essay' : 'general');
                 this.$nextTick(() => this.scrollToBottom());
             } catch (error) {
-                alert(this.t('common.loadSessionFailed', { message: error.message }));
+                this.showNotice(this.t('common.loadSessionFailed', { message: error.message }), 'error');
                 this.messages = [];
                 this.clearEssaySession();
             }
@@ -1331,7 +1548,7 @@ createApp({
                 this.documents = hydratedDocuments;
             } catch (error) {
                 if (!(silentForbidden && /权限|permission|forbidden/i.test(error.message))) {
-                    alert(this.t('common.loadKnowledgeFailed', { message: error.message }));
+                    this.showNotice(this.t('common.loadKnowledgeFailed', { message: error.message }), 'error');
                 }
             } finally {
                 this.documentsLoading = false;
@@ -1351,7 +1568,7 @@ createApp({
                 this.essays = data.essays || [];
             } catch (error) {
                 if (!silent) {
-                    alert(this.t('common.loadEssaysFailed', { message: error.message }));
+                    this.showNotice(this.t('common.loadEssaysFailed', { message: error.message }), 'error');
                 }
             } finally {
                 this.essaysLoading = false;
@@ -1380,7 +1597,7 @@ createApp({
 
         async uploadStreamFiles({ files, endpoint, progressKey, errorKey, refName, onComplete }) {
             if (!files.length) {
-                alert(this.t('common.uploadChooseFile'));
+                this.showNotice(this.t('common.uploadChooseFile'), 'warning');
                 return;
             }
 
@@ -1484,7 +1701,7 @@ createApp({
         },
 
         async deleteDocument(filename) {
-            if (!confirm(this.t('common.deleteDocumentConfirm', { filename }))) {
+            if (!(await this.requestConfirmation(this.t('common.deleteDocumentConfirm', { filename })))) {
                 return;
             }
 
@@ -1498,12 +1715,12 @@ createApp({
                 }
                 await this.loadDocuments({ silentForbidden: true });
             } catch (error) {
-                alert(this.t('common.deleteDocumentFailed', { message: error.message }));
+                this.showNotice(this.t('common.deleteDocumentFailed', { message: error.message }), 'error');
             }
         },
 
         async deleteEssay(filename) {
-            if (!confirm(this.t('common.deleteEssayConfirm', { filename }))) {
+            if (!(await this.requestConfirmation(this.t('common.deleteEssayConfirm', { filename })))) {
                 return;
             }
 
@@ -1522,12 +1739,12 @@ createApp({
                     this.clearEssaySession();
                 }
             } catch (error) {
-                alert(this.t('common.deleteEssayFailed', { message: error.message }));
+                this.showNotice(this.t('common.deleteEssayFailed', { message: error.message }), 'error');
             }
         },
 
         async deleteSession(sessionId) {
-            if (!confirm(this.t('chat.deleteConfirm'))) {
+            if (!(await this.requestConfirmation(this.t('chat.deleteConfirm')))) {
                 return;
             }
 
@@ -1545,7 +1762,7 @@ createApp({
                 }
                 await this.loadSessions({ silent: true });
             } catch (error) {
-                alert(this.t('chat.deleteFailed', { message: error.message }));
+                this.showNotice(this.t('chat.deleteFailed', { message: error.message }), 'error');
             }
         }
     },

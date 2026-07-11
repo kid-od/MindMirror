@@ -4,8 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PsycheArchive</title>
-    <link rel="stylesheet" href="style.css?v=immersive-focus">
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=night-archive">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=Noto+Serif+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300,0,0&amp;display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.5/dist/purify.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/atom-one-light.min.css">
@@ -14,8 +15,9 @@
 </head>
 <body>
     <div id="app">
+        <transition name="app-shell" mode="out-in" appear>
         <!-- 未登录态：品牌介绍和登录/注册表单都由 Vue 根据 authMode 切换。 -->
-        <div v-if="!isAuthenticated" class="auth-screen stitch-auth-shell stitch-landing-shell auth-command-center">
+        <div v-if="!isAuthenticated" key="auth" class="auth-screen stitch-auth-shell stitch-landing-shell auth-command-center">
             <div class="auth-preferences">
                 <button class="preference-toggle" @click="toggleLocale">{{ t('app.localeToggle') }}</button>
             </div>
@@ -77,31 +79,36 @@
                             <input v-model="authForm.password" type="password" :placeholder="t('auth.password')" autocomplete="current-password">
                         </span>
                     </label>
-                    <label v-if="authMode === 'register'" class="auth-field">
-                        <span class="auth-field-label">{{ locale === 'zh' ? '账号类型' : 'Account type' }}</span>
-                        <span class="auth-field-control">
-                            <span class="app-icon app-icon-shield-check" aria-hidden="true"></span>
-                            <select v-model="authForm.role">
-                                <option value="user">{{ t('auth.roleUser') }}</option>
-                                <option value="admin">{{ t('auth.roleAdmin') }}</option>
-                            </select>
-                        </span>
-                    </label>
-                    <label v-if="authMode === 'register' && authForm.role === 'admin'" class="auth-field">
-                        <span class="auth-field-label">{{ t('auth.adminInvite') }}</span>
-                        <span class="auth-field-control">
-                            <span class="app-icon app-icon-lock" aria-hidden="true"></span>
-                            <input
-                                v-model="authForm.admin_code"
-                                type="password"
-                                :placeholder="t('auth.adminInvite')"
-                                autocomplete="off"
-                            >
-                        </span>
-                    </label>
-                    <button class="stitch-primary auth-submit" :disabled="authLoading" @click="handleAuthSubmit">
-                        {{ authLoading ? t('auth.loginSubmitting') : (authMode === 'login' ? t('auth.login') : t('auth.register')) }}
-                        <span class="app-icon app-icon-arrow-forward" aria-hidden="true"></span>
+                    <transition name="field-reveal">
+                        <label v-if="authMode === 'register'" class="auth-field">
+                            <span class="auth-field-label">{{ locale === 'zh' ? '账号类型' : 'Account type' }}</span>
+                            <span class="auth-field-control">
+                                <span class="app-icon app-icon-shield-check" aria-hidden="true"></span>
+                                <select v-model="authForm.role">
+                                    <option value="user">{{ t('auth.roleUser') }}</option>
+                                    <option value="admin">{{ t('auth.roleAdmin') }}</option>
+                                </select>
+                            </span>
+                        </label>
+                    </transition>
+                    <transition name="field-reveal">
+                        <label v-if="authMode === 'register' && authForm.role === 'admin'" class="auth-field">
+                            <span class="auth-field-label">{{ t('auth.adminInvite') }}</span>
+                            <span class="auth-field-control">
+                                <span class="app-icon app-icon-lock" aria-hidden="true"></span>
+                                <input
+                                    v-model="authForm.admin_code"
+                                    type="password"
+                                    :placeholder="t('auth.adminInvite')"
+                                    autocomplete="off"
+                                >
+                            </span>
+                        </label>
+                    </transition>
+                    <button class="stitch-primary auth-submit" :disabled="authLoading" :aria-busy="authLoading" @click="handleAuthSubmit">
+                        <span v-if="authLoading" class="button-spinner" aria-hidden="true"></span>
+                        <span class="auth-submit-label">{{ authLoading ? t('auth.loginSubmitting') : (authMode === 'login' ? t('auth.login') : t('auth.register')) }}</span>
+                        <span v-if="!authLoading" class="app-icon app-icon-arrow-forward" aria-hidden="true"></span>
                     </button>
                     <button class="ghost-auth" @click="authMode = authMode === 'login' ? 'register' : 'login'">
                         {{ authMode === 'login' ? t('auth.toRegister') : t('auth.toLogin') }}
@@ -111,10 +118,10 @@
         </div>
 
         <!-- 登录态：左侧导航固定，右侧 main 按 currentView 渲染各工作台视图。 -->
-        <div v-else class="psyche-shell stitch-shell">
+        <div v-else key="workspace" class="psyche-shell stitch-shell">
             <aside class="psyche-sidebar stitch-sidebar">
                 <div class="psyche-brand stitch-brand-block">
-                    <div class="psyche-avatar">{{ userInitial }}</div>
+                    <div class="psyche-avatar">P</div>
                     <div>
                         <h1>PsycheArchive</h1>
                         <p>{{ t('app.subtitle') }}</p>
@@ -122,33 +129,29 @@
                 </div>
 
                 <nav class="psyche-nav stitch-nav">
-                    <button @click="setCurrentView('dashboard')" :class="['psyche-nav-item', { active: currentView === 'dashboard' }]">
+                    <button :title="t('nav.dashboard')" @click="setCurrentView('dashboard')" :aria-current="currentView === 'dashboard' ? 'page' : null" :class="['psyche-nav-item', { active: currentView === 'dashboard' }]">
                         <span class="app-icon app-icon-dashboard" aria-hidden="true"></span>
-                        {{ t('nav.dashboard') }}
+                        <span class="nav-label">{{ t('nav.dashboard') }}</span>
                     </button>
-                    <button @click="setCurrentView('knowledge_base')" :class="['psyche-nav-item', { active: currentView === 'knowledge_base' }]" v-if="isAdmin">
+                    <button :title="t('nav.knowledge_base')" @click="setCurrentView('knowledge_base')" :aria-current="currentView === 'knowledge_base' ? 'page' : null" :class="['psyche-nav-item', { active: currentView === 'knowledge_base' }]" v-if="isAdmin">
                         <span class="app-icon app-icon-database" aria-hidden="true"></span>
-                        {{ t('nav.knowledge_base') }}
+                        <span class="nav-label">{{ t('nav.knowledge_base') }}</span>
                     </button>
-                    <button @click="setCurrentView('reflections')" :class="['psyche-nav-item', { active: currentView === 'reflections' }]">
+                    <button :title="t('nav.reflections')" @click="setCurrentView('reflections')" :aria-current="currentView === 'reflections' ? 'page' : null" :class="['psyche-nav-item', { active: currentView === 'reflections' }]">
                         <span class="app-icon app-icon-article" aria-hidden="true"></span>
-                        {{ t('nav.reflections') }}
+                        <span class="nav-label">{{ t('nav.reflections') }}</span>
                     </button>
-                    <button @click="setCurrentView('ai_explorer')" :class="['psyche-nav-item', { active: currentView === 'ai_explorer' }]">
+                    <button :title="t('nav.ai_explorer')" @click="setCurrentView('ai_explorer')" :aria-current="currentView === 'ai_explorer' ? 'page' : null" :class="['psyche-nav-item', { active: currentView === 'ai_explorer' }]">
                         <span class="app-icon app-icon-psychology" aria-hidden="true"></span>
-                        {{ t('nav.ai_explorer') }}
+                        <span class="nav-label">{{ t('nav.ai_explorer') }}</span>
                     </button>
-                    <button @click="setCurrentView('insights')" :class="['psyche-nav-item', { active: currentView === 'insights' }]">
+                    <button :title="t('nav.insights')" @click="setCurrentView('insights')" :aria-current="currentView === 'insights' ? 'page' : null" :class="['psyche-nav-item', { active: currentView === 'insights' }]">
                         <span class="app-icon app-icon-insights" aria-hidden="true"></span>
-                        {{ t('nav.insights') }}
+                        <span class="nav-label">{{ t('nav.insights') }}</span>
                     </button>
-                    <button @click="setCurrentView('timeline')" :class="['psyche-nav-item', { active: currentView === 'timeline' }]">
+                    <button :title="t('nav.timeline')" @click="setCurrentView('timeline')" :aria-current="currentView === 'timeline' ? 'page' : null" :class="['psyche-nav-item', { active: currentView === 'timeline' }]">
                         <span class="app-icon app-icon-timeline" aria-hidden="true"></span>
-                        {{ t('nav.timeline') }}
-                    </button>
-                    <button @click="setCurrentView('settings')" :class="['psyche-nav-item', { active: currentView === 'settings' }]">
-                        <span class="app-icon app-icon-settings" aria-hidden="true"></span>
-                        {{ t('nav.settings') }}
+                        <span class="nav-label">{{ t('nav.timeline') }}</span>
                     </button>
                 </nav>
 
@@ -160,26 +163,37 @@
                             <span>{{ currentUser.role === 'admin' ? t('profile.admin') : t('profile.user') }}</span>
                         </div>
                     </div>
-                    <button class="psyche-logout" @click="handleLogout">{{ t('profile.logout') }}</button>
+                    <button class="psyche-logout" @click="handleLogout">
+                        <span class="app-icon app-icon-logout" aria-hidden="true"></span>
+                        <span>{{ t('profile.logout') }}</span>
+                    </button>
                 </div>
             </aside>
 
             <main class="psyche-main stitch-main stitch-main-stage">
-                <header class="psyche-topbar stitch-topbar">
-                    <label class="psyche-search stitch-search">
-                        <span class="app-icon app-icon-search" aria-hidden="true"></span>
-                        <input v-model="globalSearch" :placeholder="currentSearchPlaceholder">
-                    </label>
+                <header v-if="currentView !== 'ai_explorer'" :class="['psyche-topbar', 'stitch-topbar', { 'search-hidden': !showGlobalSearch }]">
+                    <transition name="topbar-search" mode="out-in">
+                        <label v-if="showGlobalSearch" class="psyche-search stitch-search">
+                            <span class="app-icon app-icon-search" aria-hidden="true"></span>
+                            <input v-model="globalSearch" :placeholder="currentSearchPlaceholder">
+                        </label>
+                        <div v-else class="topbar-context" aria-live="polite">
+                            <span>{{ locale === 'zh' ? '当前空间' : 'Current space' }}</span>
+                            <strong>{{ currentViewLabel }}</strong>
+                        </div>
+                    </transition>
                     <div class="psyche-top-actions">
                         <div class="topbar-preferences">
                             <button class="preference-toggle" @click="toggleLocale">{{ t('app.localeToggle') }}</button>
                         </div>
-                        <span class="app-icon app-icon-notifications" aria-hidden="true"></span>
-                        <span class="app-icon app-icon-account-circle" aria-hidden="true"></span>
+                        <button class="topbar-icon-button" :aria-label="t('nav.settings')" @click="setCurrentView('settings')">
+                            <span class="app-icon app-icon-account-circle" aria-hidden="true"></span>
+                        </button>
                     </div>
                 </header>
 
-                <section v-if="currentView === 'dashboard'" class="psyche-canvas dashboard-view stitch-dashboard-grid stitch-dashboard-overview">
+                <transition name="workspace-view" mode="out-in">
+                <section v-if="currentView === 'dashboard'" key="dashboard" class="psyche-canvas dashboard-view stitch-dashboard-grid stitch-dashboard-overview">
                     <section class="quote-card">
                         <span class="app-icon app-icon-format-quote quote-icon" aria-hidden="true"></span>
                         <div class="quote-card-copy">
@@ -264,7 +278,7 @@
                     </section>
                 </section>
 
-                <section v-else-if="currentView === 'knowledge_base'" class="psyche-canvas knowledge-view stitch-knowledge-stage knowledge-library-grid">
+                <section v-else-if="currentView === 'knowledge_base'" key="knowledge_base" class="psyche-canvas knowledge-view stitch-knowledge-stage knowledge-library-grid">
                     <article v-if="!isAdmin" class="restricted-card">
                         <h2>{{ t('knowledge.title') }}</h2>
                         <p>{{ t('knowledge.restricted') }}</p>
@@ -309,7 +323,8 @@
                         >
 
                         <section class="document-stack">
-                            <article v-if="documentsLoading" class="knowledge-card">
+                            <article v-if="documentsLoading" class="knowledge-card loading-state-card" aria-busy="true">
+                                <span class="app-icon app-icon-auto-awesome loading-state-icon" aria-hidden="true"></span>
                                 <p>{{ t('knowledge.loading') }}</p>
                             </article>
                             <article v-else-if="filteredDocuments.length === 0" class="knowledge-card">
@@ -335,7 +350,7 @@
                     </template>
                 </section>
 
-                <section v-else-if="currentView === 'reflections'" class="psyche-canvas essays-view stitch-essays-grid reflection-archive-grid">
+                <section v-else-if="currentView === 'reflections'" key="reflections" class="psyche-canvas essays-view stitch-essays-grid reflection-archive-grid">
                     <div class="page-hero">
                         <div>
                             <h2>{{ t('essays.title') }}</h2>
@@ -361,7 +376,8 @@
                         <pre v-if="essayUploadError">{{ essayUploadError }}</pre>
                     </div>
 
-                    <div v-if="essaysLoading" class="empty-garden">
+                    <div v-if="essaysLoading" class="empty-garden loading-state-card" aria-busy="true">
+                        <span class="app-icon app-icon-auto-awesome loading-state-icon" aria-hidden="true"></span>
                         <h3>{{ t('essays.loading') }}</h3>
                         <p>{{ t('essays.loadingBody') }}</p>
                     </div>
@@ -393,78 +409,152 @@
                     </div>
                 </section>
 
-                <section v-else-if="currentView === 'ai_explorer'" class="psyche-chat-layout stitch-chat-layout stitch-explorer-shell">
-                    <aside class="reflection-list">
-                        <div class="activity-head">
-                            <h2>{{ t('chat.recents') }}</h2>
-                            <button @click="handleNewChat">{{ t('chat.new') }}</button>
-                        </div>
-                        <p class="reflection-section-label">{{ t('chat.quickPrompts') }}</p>
-                        <div class="reflection-actions">
-                            <button
-                                v-for="prompt in chatSuggestions"
-                                :key="prompt"
-                                class="reflection-chip"
-                                @click="applyChatSuggestion(prompt)"
-                            >
-                                {{ prompt }}
-                            </button>
-                        </div>
-                        <div class="reflection-session-list">
-                            <div
-                                v-for="session in filteredSessions"
-                                :key="session.session_id"
-                                :class="['reflection-session-row', { active: session.session_id === sessionId }]"
-                            >
-                                <button
-                                    :class="['reflection-session', { active: session.session_id === sessionId }]"
-                                    :title="formatDate(session.updated_at)"
-                                    @click="loadSession(session.session_id)"
-                                >
-                                    <strong>{{ sessionDisplayTitle(session) }}</strong>
-                                </button>
-                                <button
-                                    class="session-delete"
-                                    @click.stop="deleteSession(session.session_id)"
-                                    :aria-label="t('chat.deleteSession')"
-                                    :title="t('chat.deleteSession')"
-                                >
-                                    ×
+                <section v-else-if="currentView === 'ai_explorer'" key="ai_explorer" class="psyche-chat-layout stitch-chat-layout stitch-explorer-shell">
+                    <button
+                        v-if="sessionsPanelOpen"
+                        class="archive-drawer-scrim"
+                        :aria-label="locale === 'zh' ? '关闭最近回看' : 'Close recent reflections'"
+                        @click="closeSessionsPanel"
+                    ></button>
+                    <button
+                        v-if="contextPanelOpen"
+                        class="archive-context-scrim"
+                        :aria-label="locale === 'zh' ? '关闭当前反思' : 'Close current reflection'"
+                        @click="closeContextPanel"
+                    ></button>
+
+                    <transition name="archive-drawer">
+                        <aside v-if="sessionsPanelOpen" class="reflection-list archive-session-drawer" aria-label="Recent reflections">
+                            <div class="activity-head">
+                                <div>
+                                    <span class="archive-overline">PsycheArchive</span>
+                                    <h2>{{ t('chat.recents') }}</h2>
+                                </div>
+                                <button class="archive-icon-button" :aria-label="locale === 'zh' ? '关闭' : 'Close'" @click="closeSessionsPanel">
+                                    <span class="app-icon app-icon-close" aria-hidden="true"></span>
                                 </button>
                             </div>
-                            <p v-if="filteredSessions.length === 0" class="empty-copy">{{ t('chat.emptySessions') }}</p>
-                        </div>
-                    </aside>
+
+                            <label class="archive-session-search">
+                                <span class="app-icon app-icon-search" aria-hidden="true"></span>
+                                <input v-model="globalSearch" :placeholder="currentSearchPlaceholder">
+                            </label>
+
+                            <button class="archive-new-session" @click="handleNewChat">
+                                <span class="app-icon app-icon-add-circle" aria-hidden="true"></span>
+                                {{ t('chat.new') }}
+                            </button>
+
+                            <div class="reflection-session-list">
+                                <div
+                                    v-for="session in filteredSessions"
+                                    :key="session.session_id"
+                                    :class="['reflection-session-row', { active: session.session_id === sessionId }]"
+                                >
+                                    <button
+                                        :class="['reflection-session', { active: session.session_id === sessionId }]"
+                                        :title="formatDate(session.updated_at)"
+                                        @click="loadSession(session.session_id)"
+                                    >
+                                        <strong>{{ sessionDisplayTitle(session) }}</strong>
+                                        <small>{{ formatDate(session.updated_at) }}</small>
+                                    </button>
+                                    <button
+                                        class="session-delete archive-icon-button"
+                                        @click.stop="deleteSession(session.session_id)"
+                                        :aria-label="t('chat.deleteSession')"
+                                        :title="t('chat.deleteSession')"
+                                    >
+                                        <span class="app-icon app-icon-delete" aria-hidden="true"></span>
+                                    </button>
+                                </div>
+                                <p v-if="filteredSessions.length === 0" class="empty-copy">{{ t('chat.emptySessions') }}</p>
+                            </div>
+
+                            <div class="archive-drawer-prompts">
+                                <p class="reflection-section-label">{{ t('chat.quickPrompts') }}</p>
+                                <button
+                                    v-for="prompt in chatSuggestions"
+                                    :key="prompt"
+                                    class="reflection-chip"
+                                    @click="applyChatSuggestion(prompt)"
+                                >
+                                    {{ prompt }}
+                                </button>
+                            </div>
+                        </aside>
+                    </transition>
 
                     <section class="deep-chat">
                         <div class="deep-chat-header">
-                            <div>
+                            <div class="archive-title-lockup">
+                                <span class="archive-brand-name">PsycheArchive</span>
                                 <h2>{{ t('chat.title') }}</h2>
-                                <p>{{ t('chat.subtitle') }}</p>
-                                <p v-if="activeEssayTitle" class="chat-active-essay">{{ locale === 'zh' ? '当前绑定随笔：' : 'Current essay:' }} {{ activeEssayTitle }}</p>
+                                <p>{{ archiveDateLabel }}</p>
                             </div>
-                            <span class="kb-active">
-                                <span class="app-icon app-icon-psychology-alt" aria-hidden="true"></span>
-                                {{ t('chat.knowledgeActive') }}
-                            </span>
+                            <div class="archive-chat-actions">
+                                <button class="archive-new-chat-button" @click="handleNewChat">
+                                    <span class="app-icon app-icon-add-circle" aria-hidden="true"></span>
+                                    {{ t('chat.new') }}
+                                </button>
+                                <button
+                                    class="archive-icon-button"
+                                    :aria-label="t('chat.recents')"
+                                    :aria-expanded="sessionsPanelOpen"
+                                    @click="toggleSessionsPanel"
+                                >
+                                    <span class="app-icon app-icon-more" aria-hidden="true"></span>
+                                </button>
+                                <button
+                                    class="archive-icon-button archive-context-toggle"
+                                    :aria-label="locale === 'zh' ? '查看当前反思' : 'Open current reflection'"
+                                    :aria-expanded="contextPanelOpen"
+                                    @click="toggleContextPanel"
+                                >
+                                    <span class="app-icon app-icon-info" aria-hidden="true"></span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="archive-thread-heading">
+                            <button class="archive-back-link" @click="toggleSessionsPanel">
+                                <span class="app-icon app-icon-arrow-back" aria-hidden="true"></span>
+                                {{ t('chat.recents') }}
+                            </button>
+                            <h1>{{ currentReflectionTitle }}</h1>
                         </div>
 
                         <div ref="assistantMessages" class="deep-chat-messages">
                             <div v-if="messages.length === 0" class="curator-welcome">
+                                <span class="curator-welcome-mark app-icon app-icon-psychology" aria-hidden="true"></span>
                                 <h3>{{ t('chat.welcomeTitle') }}</h3>
                                 <p>{{ t('chat.welcomeBody') }}</p>
+                                <div class="curator-welcome-actions">
+                                    <button v-for="prompt in chatSuggestions.slice(0, 2)" :key="prompt" @click="applyChatSuggestion(prompt)">
+                                        {{ prompt }}
+                                    </button>
+                                </div>
                             </div>
 
                             <article v-for="(msg, index) in messages" :key="index" :class="['deep-message', msg.isUser ? 'from-user' : 'from-curator']">
-                                <div v-if="msg.isUser" class="user-bubble">{{ msg.text }}</div>
+                                <div v-if="msg.isUser" class="archive-user-message">
+                                    <div class="curator-label">
+                                        <span class="archive-message-dot" aria-hidden="true"></span>
+                                        <strong>{{ locale === 'zh' ? '你' : 'You' }}</strong>
+                                    </div>
+                                    <div class="user-bubble">{{ msg.text }}</div>
+                                </div>
 
                                 <div v-else class="curator-card">
                                     <div class="curator-label">
-                                        <span class="app-icon app-icon-auto-awesome" aria-hidden="true"></span>
-                                        <strong>{{ t('app.subtitle') }}</strong>
+                                        <span class="archive-message-dot" aria-hidden="true"></span>
+                                        <strong>{{ locale === 'zh' ? 'AI 陪伴' : 'AI companion' }}</strong>
                                     </div>
 
-                                    <div v-if="msg.isThinking && !msg.text" class="thinking-text">{{ t('chat.thinking') }}</div>
+                                    <div v-if="msg.isThinking && !msg.text" class="thinking-text">
+                                        <span></span><span></span><span></span>
+                                        {{ t('chat.thinking') }}
+                                    </div>
                                     <div v-else class="markdown-body" v-html="parseMarkdown(msg.text)"></div>
 
                                     <details v-if="msg.ragTrace && msg.ragTrace.retrieved_chunks && msg.ragTrace.retrieved_chunks.length" class="citation-drawer">
@@ -494,6 +584,7 @@
                         </div>
 
                         <div class="deep-input-area">
+                            <span class="app-icon app-icon-edit-document archive-composer-icon" aria-hidden="true"></span>
                             <textarea
                                 ref="textarea"
                                 v-model="userInput"
@@ -504,18 +595,64 @@
                                 @compositionstart="handleCompositionStart"
                                 @compositionend="handleCompositionEnd"
                             ></textarea>
-                            <button v-if="isLoading" class="send-reflection" @click="handleStop">
+                            <button v-if="isLoading" class="send-reflection" :aria-label="t('chat.stop')" @click="handleStop">
                                 <span class="app-icon app-icon-stop" aria-hidden="true"></span>
                             </button>
-                            <button v-else class="send-reflection" @click="handleSend">
+                            <button v-else class="send-reflection" :aria-label="locale === 'zh' ? '发送' : 'Send'" @click="handleSend">
                                 <span class="app-icon app-icon-send" aria-hidden="true"></span>
                             </button>
                             <small>{{ t('chat.disclaimer') }}</small>
                         </div>
                     </section>
+
+                    <aside :class="['archive-context-panel', { open: contextPanelOpen }]">
+                        <header>
+                            <div>
+                                <span class="archive-overline">PsycheArchive</span>
+                                <h2>{{ locale === 'zh' ? '当前反思' : 'Current reflection' }}</h2>
+                            </div>
+                            <button class="archive-icon-button archive-context-close" :aria-label="locale === 'zh' ? '关闭' : 'Close'" @click="closeContextPanel">
+                                <span class="app-icon app-icon-close" aria-hidden="true"></span>
+                            </button>
+                        </header>
+
+                        <section class="archive-context-section source-excerpt">
+                            <h3>{{ locale === 'zh' ? '来源摘录' : 'Source excerpt' }}</h3>
+                            <blockquote>{{ currentReflectionExcerpt }}</blockquote>
+                            <p v-if="activeEssayTitle" class="archive-context-source">{{ activeEssayTitle }}</p>
+                        </section>
+
+                        <section class="archive-context-section">
+                            <h3>{{ locale === 'zh' ? '情绪线索' : 'Emotional cues' }}</h3>
+                            <div class="archive-clue-list">
+                                <button v-for="clue in emotionClues" :key="clue" @click="applyEmotionClue(clue)">
+                                    {{ clue }}
+                                </button>
+                            </div>
+                        </section>
+
+                        <section class="archive-context-section knowledge-state">
+                            <span class="app-icon app-icon-shield-check" aria-hidden="true"></span>
+                            <div>
+                                <strong>{{ t('chat.knowledgeActive') }}</strong>
+                                <p>{{ locale === 'zh' ? '将基于可信来源辅助你的反思。' : 'Trusted sources can quietly support this reflection.' }}</p>
+                            </div>
+                        </section>
+
+                        <footer class="archive-context-footer">
+                            <button class="archive-utility-button" @click="toggleLocale">
+                                <span class="app-icon app-icon-translate" aria-hidden="true"></span>
+                                {{ t('app.localeToggle') }}
+                            </button>
+                            <button class="archive-utility-button" @click="setCurrentView('settings')">
+                                <span class="app-icon app-icon-account-circle" aria-hidden="true"></span>
+                                {{ t('nav.settings') }}
+                            </button>
+                        </footer>
+                    </aside>
                 </section>
 
-                <section v-else-if="currentView === 'insights'" class="psyche-canvas insights-view stitch-insights-grid">
+                <section v-else-if="currentView === 'insights'" key="insights" class="psyche-canvas insights-view stitch-insights-grid">
                     <div class="page-hero">
                         <div>
                             <h2>{{ t('nav.insights') }}</h2>
@@ -594,7 +731,7 @@
                     </section>
                 </section>
 
-                <section v-else-if="currentView === 'timeline'" class="psyche-canvas timeline-view stitch-timeline-grid">
+                <section v-else-if="currentView === 'timeline'" key="timeline" class="psyche-canvas timeline-view stitch-timeline-grid">
                     <div class="page-hero">
                         <div>
                             <h2>{{ t('nav.timeline') }}</h2>
@@ -639,7 +776,7 @@
                     </section>
                 </section>
 
-                <section v-else class="psyche-canvas settings-view stitch-settings-grid settings-sanctuary-grid">
+                <section v-else key="settings" class="psyche-canvas settings-view stitch-settings-grid settings-sanctuary-grid">
                     <div class="page-hero compact-hero">
                         <div>
                             <h2>{{ t('settings.title') }}</h2>
@@ -661,9 +798,33 @@
                         </article>
                     </section>
                 </section>
+                </transition>
             </main>
         </div>
+        </transition>
+
+        <transition name="toast">
+            <div v-if="notice.visible" :class="['app-toast', 'tone-' + notice.tone]" role="status" aria-live="polite">
+                <span class="toast-indicator" aria-hidden="true"></span>
+                <p>{{ notice.message }}</p>
+                <button class="toast-dismiss" @click="dismissNotice">{{ t('common.dismiss') }}</button>
+            </div>
+        </transition>
+
+        <transition name="dialog">
+            <div v-if="confirmDialog.visible" class="dialog-backdrop" tabindex="-1" @click.self="resolveConfirmation(false)" @keydown.esc="resolveConfirmation(false)">
+                <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
+                    <span class="status-pill">{{ t('common.confirm') }}</span>
+                    <h2 id="confirm-dialog-title">{{ locale === 'zh' ? '确认这次操作？' : 'Confirm this action?' }}</h2>
+                    <p>{{ confirmDialog.message }}</p>
+                    <div class="confirm-dialog-actions">
+                        <button ref="confirmCancel" class="ghost-action" @click="resolveConfirmation(false)">{{ t('common.cancel') }}</button>
+                        <button class="stitch-primary confirm-action" @click="resolveConfirmation(true)">{{ t('common.confirm') }}</button>
+                    </div>
+                </section>
+            </div>
+        </transition>
     </div>
-    <script src="script.js"></script>
+    <script src="script.js?v=night-archive"></script>
 </body>
 </html>

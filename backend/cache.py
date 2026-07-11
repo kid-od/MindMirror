@@ -1,8 +1,11 @@
 import json
+import logging
 import os
 from typing import Any, Optional
 
 import redis
+
+logger = logging.getLogger(__name__)
 
 
 class RedisCache:
@@ -11,6 +14,7 @@ class RedisCache:
         self.key_prefix = os.getenv("REDIS_KEY_PREFIX", "mindmirror")
         self.default_ttl = int(os.getenv("REDIS_CACHE_TTL_SECONDS", "300"))
         self._client = None
+        self._failed_operations: set[str] = set()
 
     def _get_client(self):
         if self._client is None:
@@ -20,35 +24,60 @@ class RedisCache:
     def _key(self, key: str) -> str:
         return f"{self.key_prefix}:{key}"
 
+    def _record_success(self, operation: str) -> None:
+        self._failed_operations.discard(operation)
+
+    def _record_failure(self, operation: str, exc: Exception) -> None:
+        if operation not in self._failed_operations:
+            logger.warning("Redis cache %s failed: %s", operation, exc)
+            self._failed_operations.add(operation)
+        self._client = None
+
     def get_json(self, key: str) -> Optional[Any]:
         try:
             value = self._get_client().get(self._key(key))
             if not value:
+                self._record_success("get")
                 return None
-            return json.loads(value)
-        except Exception:
+            result = json.loads(value)
+            self._record_success("get")
+            return result
+        except Exception as exc:
+            self._record_failure("get", exc)
             return None
 
     def set_json(self, key: str, value: Any, ttl: Optional[int] = None) -> None:
         try:
             payload = json.dumps(value, ensure_ascii=False)
             self._get_client().setex(self._key(key), ttl or self.default_ttl, payload)
-        except Exception:
+            self._record_success("set")
+        except Exception as exc:
+            self._record_failure("set", exc)
             return
 
     def delete(self, key: str) -> None:
         try:
             self._get_client().delete(self._key(key))
-        except Exception:
+            self._record_success("delete")
+        except Exception as exc:
+            self._record_failure("delete", exc)
             return
 
     def delete_pattern(self, pattern: str) -> None:
         try:
             full_pattern = self._key(pattern)
-            keys = self._get_client().keys(full_pattern)
-            if keys:
-                self._get_client().delete(*keys)
-        except Exception:
+            client = self._get_client()
+            batch: list[str] = []
+            for key in client.scan_iter(match=full_pattern, count=100):
+                batch.append(key)
+                if len(batch) == 100:
+                    client.delete(*batch)
+                    batch.clear()
+            if batch:
+                client.delete(*batch)
+            self._record_success("delete_pattern")
+        except Exception as exc:
+            self._record_failure("delete_pattern", exc)
             return
 
 

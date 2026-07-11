@@ -105,7 +105,7 @@ MindMirror/
 ### 2) 安装依赖
 
 ```bash
-uv sync --group dev
+uv sync
 ```
 
 如果不用 `uv`，也可以使用 pip：
@@ -145,6 +145,7 @@ cp .env.example .env
 | `ADMIN_INVITE_CODE` | 注册管理员账号时需要的邀请码 |
 | `HOST` / `PORT` | 后端监听地址和端口 |
 | `CORS_ORIGINS` | 允许访问 API 的前端源，多个地址用逗号分隔 |
+| `MAX_UPLOAD_SIZE_MB` | 单个上传文件大小上限，默认 `50` MB |
 | `BM25_STATE_PATH` | BM25 稀疏统计持久化文件路径 |
 
 ### 4) 启动基础服务
@@ -169,7 +170,7 @@ docker compose ps
 ### 5) 启动应用
 
 ```bash
-uv run python -m uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8000 --reload
+uv run python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 访问：
@@ -198,6 +199,7 @@ uv run python -m uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8000 --
 ## 安全与边界
 
 - 上传文件名会拒绝路径穿越和嵌套路径，只允许 PDF、Word、Excel、Markdown。
+- 上传采用分块写入、大小限制和原子替换，失败时不会留下半文件或覆盖已有文件。
 - 私密随笔通过用户 ID 参与向量过滤和数据库查询，避免不同用户间互相召回。
 - 前端 Markdown 渲染使用 DOMPurify 净化，降低 XSS 风险。
 - JWT、管理员邀请码、模型 Key 都通过环境变量配置，不应提交真实密钥。
@@ -206,7 +208,15 @@ uv run python -m uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8000 --
 ## 后续可扩展方向
 
 - 增加异步任务队列，把大文件解析和向量写入从请求线程中拆出。
-- 增加文档上传大小限制、文件 hash 去重和索引任务重试。
+- 增加文件 hash 去重和索引任务重试。
 - 为 RAG trace 增加可下载调试报告，方便面试或线上排障展示。
 - 接入对象存储替代本地上传目录，便于多实例部署。
 - 增加可选的浏览器端 E2E 验证流程，覆盖登录、上传、聊天和删除。
+
+## 测试
+
+核心基础设施逻辑使用 Python 标准库测试，无需额外安装测试框架：
+
+```bash
+uv run python -m unittest discover -v
+```

@@ -1,7 +1,12 @@
 """文档向量化并写入 Milvus - 支持密集+稀疏向量"""
-from embedding import EmbeddingService, embedding_service as _default_embedding_service
-from milvus_client import MilvusManager
-from upload_progress import build_upload_progress_event
+try:
+    from embedding import EmbeddingService, embedding_service as _default_embedding_service
+    from milvus_client import MilvusManager
+    from upload_progress import build_upload_progress_event
+except ModuleNotFoundError:
+    from backend.embedding import EmbeddingService, embedding_service as _default_embedding_service
+    from backend.milvus_client import MilvusManager
+    from backend.upload_progress import build_upload_progress_event
 
 
 class MilvusWriter:
@@ -19,6 +24,8 @@ class MilvusWriter:
         """
         if not documents:
             return
+        if batch_size <= 0:
+            raise ValueError("batch_size must be positive")
 
         self.milvus_manager.init_collection()
 
@@ -27,41 +34,53 @@ class MilvusWriter:
 
         total = len(documents)
         total_batches = max(1, (total + batch_size - 1) // batch_size)
-        for i in range(0, total, batch_size):
-            batch = documents[i:i + batch_size]
-            texts = [doc["text"] for doc in batch]
-            batch_no = i // batch_size + 1
+        inserted_count = 0
+        try:
+            for i in range(0, total, batch_size):
+                batch = documents[i:i + batch_size]
+                texts = [doc["text"] for doc in batch]
+                batch_no = i // batch_size + 1
 
-            if progress_callback:
-                progress_callback(
-                    build_upload_progress_event(
-                        "embedding",
-                        detail=f"正在处理第 {batch_no}/{total_batches} 批，共 {len(batch)} 个叶子分块",
+                if progress_callback:
+                    progress_callback(
+                        build_upload_progress_event(
+                            "embedding",
+                            detail=f"正在处理第 {batch_no}/{total_batches} 批，共 {len(batch)} 个叶子分块",
+                        )
                     )
-                )
-            
-            # 同时生成密集向量和稀疏向量
-            dense_embeddings, sparse_embeddings = self.embedding_service.get_all_embeddings(texts)
 
-            insert_data = [
-                {
-                    "dense_embedding": dense_emb,
-                    "sparse_embedding": sparse_emb,
-                    "text": doc["text"],
-                    "filename": doc["filename"],
-                    "file_type": doc["file_type"],
-                    "file_path": doc.get("file_path", ""),
-                    "page_number": doc.get("page_number", 0),
-                    "chunk_idx": doc.get("chunk_idx", 0),
-                    "chunk_id": doc.get("chunk_id", ""),
-                    "parent_chunk_id": doc.get("parent_chunk_id", ""),
-                    "root_chunk_id": doc.get("root_chunk_id", ""),
-                    "chunk_level": doc.get("chunk_level", 0),
-                    "visibility": doc.get("visibility", "public"),
-                    "owner_id": doc.get("owner_id", ""),
-                    "document_domain": doc.get("document_domain", "knowledge_base"),
-                }
-                for doc, dense_emb, sparse_emb in zip(batch, dense_embeddings, sparse_embeddings)
-            ]
+                dense_embeddings, sparse_embeddings = self.embedding_service.get_all_embeddings(texts)
+                if len(dense_embeddings) != len(batch) or len(sparse_embeddings) != len(batch):
+                    raise RuntimeError("embedding result count does not match document batch")
 
-            self.milvus_manager.insert(insert_data)
+                insert_data = [
+                    {
+                        "dense_embedding": dense_emb,
+                        "sparse_embedding": sparse_emb,
+                        "text": doc["text"],
+                        "filename": doc["filename"],
+                        "file_type": doc["file_type"],
+                        "file_path": doc.get("file_path", ""),
+                        "page_number": doc.get("page_number", 0),
+                        "chunk_idx": doc.get("chunk_idx", 0),
+                        "chunk_id": doc.get("chunk_id", ""),
+                        "parent_chunk_id": doc.get("parent_chunk_id", ""),
+                        "root_chunk_id": doc.get("root_chunk_id", ""),
+                        "chunk_level": doc.get("chunk_level", 0),
+                        "visibility": doc.get("visibility", "public"),
+                        "owner_id": doc.get("owner_id", ""),
+                        "document_domain": doc.get("document_domain", "knowledge_base"),
+                    }
+                    for doc, dense_emb, sparse_emb in zip(batch, dense_embeddings, sparse_embeddings)
+                ]
+
+                self.milvus_manager.insert(insert_data)
+                inserted_count += len(batch)
+        except Exception:
+            remaining_texts = all_texts[inserted_count:]
+            if remaining_texts:
+                try:
+                    self.embedding_service.increment_remove_documents(remaining_texts)
+                except Exception:
+                    pass
+            raise
