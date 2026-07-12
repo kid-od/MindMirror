@@ -1,6 +1,7 @@
 """Milvus 客户端 - 支持密集向量+稀疏向量混合检索"""
 import os
 import time
+from threading import RLock
 from dotenv import load_dotenv
 from pymilvus import MilvusClient, DataType, AnnSearchRequest, RRFRanker
 from pymilvus.exceptions import MilvusException
@@ -22,6 +23,7 @@ class MilvusManager:
         self.collection_name = collection_name or os.getenv("MILVUS_COLLECTION", "embeddings_collection")
         self.uri = f"http://{self.host}:{self.port}"
         self.client = None
+        self._client_lock = RLock()
         # 记录最近一次成功使用 client 的时间，避免空闲太久后命中已失效的 gRPC 通道。
         self.client_last_used_at: float | None = None
         self.client_max_idle_seconds = DEFAULT_CLIENT_MAX_IDLE_SECONDS
@@ -49,7 +51,9 @@ class MilvusManager:
         if self._client_is_idle():
             self._reset_client()
         if self.client is None:
-            self.client = MilvusClient(uri=self.uri)
+            # Pymilvus pools handlers by URI by default. A recovery in one manager can
+            # otherwise close the handler still referenced by another manager.
+            self.client = MilvusClient(uri=self.uri, dedicated=True)
         return self.client
 
     def _mark_client_used(self) -> None:
@@ -71,20 +75,23 @@ class MilvusManager:
         )
 
     def _call_with_reconnect(self, operation):
-        client = self._get_client()
-        try:
-            result = operation(client)
-            self._mark_client_used()
-            return result
-        except Exception as exc:
-            if not self._is_stale_connection_error(exc):
-                raise
-            # 这里只对“连接陈旧/通道已关闭”做一次重试，避免把业务错误误判成可恢复的连接问题。
-            self._reset_client()
+        # FastAPI may use the same manager from multiple worker threads. Keep client
+        # replacement atomic so one request cannot close another request's channel.
+        with self._client_lock:
             client = self._get_client()
-            result = operation(client)
-            self._mark_client_used()
-            return result
+            try:
+                result = operation(client)
+                self._mark_client_used()
+                return result
+            except Exception as exc:
+                if not self._is_stale_connection_error(exc):
+                    raise
+                # 这里只对“连接陈旧/通道已关闭”做一次重试，避免把业务错误误判成可恢复的连接问题。
+                self._reset_client()
+                client = self._get_client()
+                result = operation(client)
+                self._mark_client_used()
+                return result
 
     def _flush_collection(self) -> None:
         def operation(client):
