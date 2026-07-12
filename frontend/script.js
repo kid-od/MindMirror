@@ -1397,8 +1397,11 @@ createApp({
         autoResize(event) {
             const textarea = event.target;
             if (!textarea) return;
-            textarea.style.height = '';
-            textarea.style.overflowY = textarea.scrollHeight > textarea.clientHeight ? 'auto' : 'hidden';
+            textarea.style.height = 'auto';
+            const maxHeight = Number.parseFloat(window.getComputedStyle(textarea).maxHeight) || Number.POSITIVE_INFINITY;
+            const nextHeight = Math.min(textarea.scrollHeight, maxHeight);
+            textarea.style.height = `${nextHeight}px`;
+            textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
         },
 
         resetTextareaHeight() {

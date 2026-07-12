@@ -6,6 +6,13 @@ dist/
 wheels/
 *.egg-info
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+coverage.xml
+htmlcov/
+outputs/
 
 # Virtual environments
 .venv/
@@ -22,4 +29,6 @@ data/
 
 # local experiments / internal planning
 langchain-study/
-docs/superpowers/
+tests/
+docs/
+design-qa.md

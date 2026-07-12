@@ -32,12 +32,17 @@ except Exception:
             def find_by_filename(self, owner_id, filename):
                 return None
 from langchain.chat_models import init_chat_model
-from config import normalize_base_url
+from config import (
+    normalize_base_url,
+    normalize_model_name,
+    resolve_model_api_key,
+    validate_openai_compatible_base_url,
+)
 
 load_dotenv()
 
-ARK_API_KEY = os.getenv("ARK_API_KEY")
-MODEL = os.getenv("MODEL")
+MODEL_API_KEY = resolve_model_api_key()
+MODEL = normalize_model_name(os.getenv("MODEL"))
 BASE_URL = normalize_base_url(os.getenv("BASE_URL"))
 RERANK_MODEL = os.getenv("RERANK_MODEL")
 RERANK_BINDING_HOST = os.getenv("RERANK_BINDING_HOST")
@@ -86,7 +91,7 @@ def _is_qwen_rerank_model() -> bool:
 
 
 def _get_rerank_api_key() -> str:
-    return (RERANK_API_KEY or ARK_API_KEY or "").strip()
+    return (RERANK_API_KEY or MODEL_API_KEY or "").strip()
 
 
 def _get_rerank_endpoint() -> str:
@@ -658,14 +663,15 @@ def _rerank_documents(query: str, docs: List[dict], top_k: int) -> Tuple[List[di
 
 def _get_stepback_model():
     global _stepback_model
-    if not ARK_API_KEY or not MODEL:
+    if not MODEL_API_KEY or not MODEL:
         return None
     if _stepback_model is None:
+        base_url = validate_openai_compatible_base_url(BASE_URL)
         _stepback_model = init_chat_model(
             model=MODEL,
             model_provider="openai",
-            api_key=ARK_API_KEY,
-            base_url=BASE_URL,
+            api_key=MODEL_API_KEY,
+            base_url=base_url,
             temperature=0.2,
         )
     return _stepback_model
