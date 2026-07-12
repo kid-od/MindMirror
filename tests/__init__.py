@@ -1,1 +1,0 @@
-"""MindMirror regression tests."""
