@@ -12,15 +12,21 @@ from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
 from langgraph.graph import StateGraph, END
 from pydantic import BaseModel, Field
-from config import normalize_base_url, resolve_grade_model
+from config import (
+    normalize_base_url,
+    normalize_model_name,
+    resolve_grade_model,
+    resolve_model_api_key,
+    validate_openai_compatible_base_url,
+)
 
 from rag_utils import retrieve_documents, step_back_expand, generate_hypothetical_document
 from tools import emit_rag_step
 
 load_dotenv()
 
-API_KEY = os.getenv("ARK_API_KEY")
-MODEL = os.getenv("MODEL")
+API_KEY = resolve_model_api_key()
+MODEL = normalize_model_name(os.getenv("MODEL"))
 BASE_URL = normalize_base_url(os.getenv("BASE_URL"))
 GRADE_MODEL = resolve_grade_model(MODEL, os.getenv("GRADE_MODEL"))
 
@@ -34,11 +40,12 @@ def _get_grader_model():
     if not API_KEY or not GRADE_MODEL:
         return None
     if _grader_model is None:
+        base_url = validate_openai_compatible_base_url(BASE_URL)
         _grader_model = init_chat_model(
             model=GRADE_MODEL,
             model_provider="openai",
             api_key=API_KEY,
-            base_url=BASE_URL,
+            base_url=base_url,
             temperature=0,
             stream_usage=True,
         )
@@ -50,11 +57,12 @@ def _get_router_model():
     if not API_KEY or not MODEL:
         return None
     if _router_model is None:
+        base_url = validate_openai_compatible_base_url(BASE_URL)
         _router_model = init_chat_model(
             model=MODEL,
             model_provider="openai",
             api_key=API_KEY,
-            base_url=BASE_URL,
+            base_url=base_url,
             temperature=0,
             stream_usage=True,
         )

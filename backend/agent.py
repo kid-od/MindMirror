@@ -11,7 +11,12 @@ import asyncio
 from langchain.chat_models import init_chat_model
 from langchain.agents import create_agent
 from langchain_core.messages import HumanMessage, AIMessage, AIMessageChunk, SystemMessage
-from config import normalize_base_url
+from config import (
+    normalize_base_url,
+    normalize_model_name,
+    resolve_model_api_key,
+    validate_openai_compatible_base_url,
+)
 from error_utils import format_model_error_message
 from tools import (
     search_knowledge_base,
@@ -34,8 +39,8 @@ _model = None
 
 
 def _current_model_settings() -> tuple[str | None, str | None, str | None]:
-    api_key = os.getenv("ARK_API_KEY")
-    model = os.getenv("MODEL")
+    api_key = resolve_model_api_key()
+    model = normalize_model_name(os.getenv("MODEL"))
     base_url = normalize_base_url(os.getenv("BASE_URL"))
     return api_key, model, base_url
 
@@ -44,14 +49,15 @@ def _missing_model_configuration_message() -> str:
     api_key, model, _base_url = _current_model_settings()
     missing = []
     if not api_key:
-        missing.append("ARK_API_KEY")
+        missing.append("MODEL_API_KEY")
     if not model:
         missing.append("MODEL")
 
-    joined = "、".join(missing) if missing else "ARK_API_KEY、MODEL"
+    joined = "、".join(missing) if missing else "MODEL_API_KEY、MODEL"
     return (
         f"模型配置缺失：{joined} 未设置。"
-        "请在项目根目录的 .env 中补齐 ARK_API_KEY、MODEL 和 BASE_URL 后重试。"
+        "请在项目根目录的 .env 中补齐 MODEL_API_KEY、MODEL 和 BASE_URL 后重试。"
+        "旧的 ARK_API_KEY 变量仍可兼容，但密钥必须与所选服务商一致。"
     )
 
 
@@ -319,6 +325,7 @@ class ConversationStorage:
 def create_agent_instance():
     """创建带 RAG 工具的 Mindful Curator Agent。"""
     api_key, model_name, base_url = _current_model_settings()
+    base_url = validate_openai_compatible_base_url(base_url)
     model = init_chat_model(
         model=model_name,
         model_provider="openai",

@@ -148,12 +148,36 @@ cp .env.example .env
 | `MAX_UPLOAD_SIZE_MB` | 单个上传文件大小上限，默认 `50` MB |
 | `BM25_STATE_PATH` | BM25 稀疏统计持久化文件路径 |
 
-### 4) 启动基础服务
+### 4) 启动项目
+
+项目由 Docker 基础服务和 Uvicorn 应用进程组成，需要按顺序启动。建议使用两个终端。
+
+终端 1：启动 PostgreSQL、Redis、Milvus 等基础服务，并确认状态：
 
 ```bash
 docker compose up -d
 docker compose ps
 ```
+
+等 `postgres`、`redis` 和 `standalone` 显示为 `healthy` 后，再启动应用。
+
+终端 2：启动 MindMirror：
+
+```bash
+uv run python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+如果使用项目现有的 `.venv`，也可以执行：
+
+```bash
+.venv/bin/python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+启动后访问：
+
+- 前端页面：`http://127.0.0.1:8000/`
+- API 文档：`http://127.0.0.1:8000/docs`
+- Attu 向量库管理界面：`http://127.0.0.1:8080/`
 
 默认端口：
 
@@ -167,17 +191,32 @@ docker compose ps
 | MinIO Console | `9001` |
 | Attu | `8080` |
 
-### 5) 启动应用
+### 5) 关闭项目
+
+先在运行 Uvicorn 的终端按 `Ctrl+C`，等待出现 `Application shutdown complete`。然后关闭 Docker 基础服务：
 
 ```bash
-uv run python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+docker compose down
 ```
 
-访问：
+`docker compose down` 不会删除 `volumes/` 中的数据库和向量数据。除非确定要清空数据，否则不要添加 `-v`。
 
-- 前端页面：`http://127.0.0.1:8000/`
-- API 文档：`http://127.0.0.1:8000/docs`
-- Attu 向量库管理界面：`http://127.0.0.1:8080/`
+如果找不到原来的 Uvicorn 终端，先查询占用 `8000` 端口的进程：
+
+```bash
+lsof -nP -iTCP:8000 -sTCP:LISTEN
+```
+
+确认该 PID 属于 MindMirror 后，再执行 `kill PID`，最后运行 `docker compose down`。
+
+关闭后可用下面的命令确认：
+
+```bash
+docker compose ps
+lsof -nP -iTCP:8000 -sTCP:LISTEN
+```
+
+两条命令都不应显示仍在运行的项目服务。
 
 ## 使用流程
 
