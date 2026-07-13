@@ -3998,23 +3998,48 @@ summary:focus-visible {
 .psyche-logout {
     position: absolute;
     bottom: 0.55rem;
-    left: calc(100% + 0.7rem);
+    left: 100%;
     z-index: 70;
     display: flex;
     width: max-content;
     min-height: 2.75rem;
     align-items: center;
     gap: 0.55rem;
-    padding: 0 0.9rem;
+    padding: 0 0.9rem 0 1.6rem;
     color: var(--archive-paper-light);
-    border: 1px solid rgba(246, 242, 234, 0.14);
-    border-radius: 0.375rem;
-    background: var(--archive-charcoal-soft);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    isolation: isolate;
     opacity: 0;
     pointer-events: none;
     transform: translateX(-0.4rem);
     transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.psyche-logout::before {
+    position: absolute;
+    inset: 0 0 0 0.7rem;
+    z-index: -1;
+    content: "";
+    border: 1px solid rgba(246, 242, 234, 0.14);
+    border-radius: 0.375rem;
+    background: var(--archive-charcoal-soft);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+    transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.psyche-logout:hover {
+    color: var(--archive-paper-light);
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+}
+
+.psyche-logout:hover::before {
+    border-color: rgba(246, 242, 234, 0.22);
+    background: #252d2e;
 }
 
 .stitch-profile-card:hover .psyche-logout,
@@ -4143,12 +4168,30 @@ summary:focus-visible {
     box-shadow: none;
 }
 
+.bento-card.deep-card {
+    color: var(--archive-ink);
+}
+
+.bento-card.deep-card .card-icon {
+    color: var(--archive-forest);
+    background: rgba(29, 56, 53, 0.1);
+}
+
+.bento-card.deep-card p,
+.bento-card.deep-card strong {
+    color: var(--archive-ink);
+}
+
 .stitch-primary,
 .auth-submit,
 .deep-card button {
     border-radius: 0.375rem;
     background: var(--archive-forest);
     box-shadow: none;
+}
+
+.bento-card.deep-card button {
+    color: var(--archive-paper-light);
 }
 
 /* Authentication uses the same dark archive / paper-room split. */
